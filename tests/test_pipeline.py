@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import wave
 from pathlib import Path
@@ -365,4 +366,55 @@ def test_loopability_score_identical_segments(test_wav: Path) -> None:
     # Same segment for head and tail should score highly
     score = _loopability_score(samples, sample_rate, 0.0, 10.0, overlap_seconds=2.0)
     assert 0.0 <= score <= 1.0
+
+
+# ------------------------------------------------------------------ #
+# Phase 6 item 4: Integration test with real YouTube URL (opt-in)
+# ------------------------------------------------------------------ #
+
+def test_integration_with_real_youtube_url(tmp_path: Path) -> None:
+    """Integration test with a real YouTube URL.
+
+    Opt-in: set TIKTOK_INTEGRATION_TEST=1 and TIKTOK_TEST_URL=<youtube-url>
+    Skipped by default to avoid network dependency in CI.
+    """
+    if not os.environ.get("TIKTOK_INTEGRATION_TEST"):
+        pytest.skip(
+            "Set TIKTOK_INTEGRATION_TEST=1 to run integration tests"
+        )
+
+    test_url = os.environ.get("TIKTOK_TEST_URL")
+    if not test_url:
+        pytest.skip(
+            "Set TIKTOK_TEST_URL to a YouTube URL for integration tests"
+        )
+
+    data_dir = tmp_path / "data"
+    pipeline = Pipeline(output_dir=str(data_dir))
+
+    result = pipeline.run(
+        test_url,
+        [(0, 30)],  # First 30 seconds
+        mark_ready=True,
+    )
+
+    assert result.downloaded is not None
+    assert Path(result.downloaded).exists()
+    assert len(result.clips) == 1
+
+    clip = result.clips[0]
+    assert Path(clip.output_path).exists()
+    assert 29.0 <= clip.duration <= 31.0, (
+        f"Expected ~30s clip, got {clip.duration}s"
+    )
+
+    info = probe(clip.output_path)
+    assert info.width == 1080
+    assert info.height == 1920
+
+    # Manifest should have the video and clip recorded
+    manifest = pipeline._manifest
+    assert len(manifest["videos"]) >= 1
+    assert len(manifest["clips"]) == 1
+    assert manifest["clips"][0]["status"] == CLIP_READY_FOR_UPLOAD
 

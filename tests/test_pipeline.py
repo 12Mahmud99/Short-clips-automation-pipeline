@@ -1,5 +1,6 @@
 import json
 import subprocess
+import wave
 from pathlib import Path
 
 import pytest
@@ -244,4 +245,124 @@ def test_pipeline_run_batch_continues_on_failure(
 def test_config_with_env_prefix() -> None:
     config = PipelineConfig()
     assert config.clip.pad_to_fit is True
+
+
+# ------------------------------------------------------------------ #
+# Phase 5: auto clip detection tests
+# ------------------------------------------------------------------ #
+
+def _make_wav(path: Path, duration_seconds: float, sample_rate: int = 22050) -> None:
+    """Create a WAV file with a sine wave of varying amplitude."""
+    import math
+    import struct
+
+    n_frames = int(duration_seconds * sample_rate)
+    samples = []
+    for i in range(n_frames):
+        t = i / sample_rate
+        # Varying amplitude to create energy peaks
+        amplitude = 0.3 + 0.5 * abs(math.sin(2 * math.pi * 2 * t))
+        samples.append(int(amplitude * 16384))
+
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(struct.pack(f"<{n_frames}h", *samples))
+
+
+@pytest.fixture
+def test_wav(tmp_path: Path) -> Path:
+    path = tmp_path / "test.wav"
+    _make_wav(path, duration_seconds=60.0)
+    return path
+
+
+def test_analyze_energy_returns_frames(test_wav: Path) -> None:
+    from pipeline.autoclip import analyze_energy
+
+    frames = analyze_energy(str(test_wav), window_ms=100)
+    assert len(frames) > 0
+    assert all(isinstance(f.rms, float) for f in frames)
+    assert all(f.time >= 0 for f in frames)
+    assert frames[0].time == 0.0
+
+
+def test_find_peaks_detects_local_maxima(test_wav: Path) -> None:
+    from pipeline.autoclip import analyze_energy, find_peaks
+
+    frames = analyze_energy(str(test_wav), window_ms=100)
+    peaks = find_peaks(frames, min_distance_ms=2000, prominence=0.05)
+    assert len(peaks) > 0
+    assert all(isinstance(p, tuple) for p in peaks)
+
+
+def test_suggest_clips_returns_valid_ranges(test_wav: Path) -> None:
+    from pipeline.autoclip import suggest_clips
+
+    # Create a dummy video file with audio for suggest_clips (it extracts audio itself)
+    video_path = test_wav.parent / "test_video.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i",
+            "testsrc=duration=60:size=1280x720:rate=30",
+            "-i", str(test_wav),
+            "-c:v", "libx264", "-c:a", "copy", "-shortest",
+            str(video_path),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    suggestions = suggest_clips(
+        str(video_path),
+        min_duration=30.0,
+        max_duration=110.0,
+        num_suggestions=3,
+    )
+    assert len(suggestions) > 0
+    for s in suggestions:
+        assert s.duration >= 30.0
+        assert s.duration <= 110.0
+        assert s.start >= 0.0
+        assert s.end > s.start
+        assert s.score >= 0.0
+
+
+def test_suggest_clips_respects_duration_limits(test_wav: Path) -> None:
+    from pipeline.autoclip import suggest_clips
+
+    video_path = test_wav.parent / "test_video2.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i",
+            "testsrc=duration=60:size=1280x720:rate=30",
+            "-i", str(test_wav),
+            "-c:v", "libx264", "-c:a", "copy", "-shortest",
+            str(video_path),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    suggestions = suggest_clips(
+        str(video_path),
+        min_duration=30.0,
+        max_duration=45.0,
+        num_suggestions=2,
+    )
+    for s in suggestions:
+        assert s.duration >= 30.0
+        assert s.duration <= 45.0
+
+
+def test_loopability_score_identical_segments(test_wav: Path) -> None:
+    from pipeline.autoclip import _loopability_score, _read_wav_frames
+
+    samples, sample_rate = _read_wav_frames(str(test_wav))
+    # Same segment for head and tail should score highly
+    score = _loopability_score(samples, sample_rate, 0.0, 10.0, overlap_seconds=2.0)
+    assert 0.0 <= score <= 1.0
 

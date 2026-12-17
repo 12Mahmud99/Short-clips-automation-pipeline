@@ -17,6 +17,7 @@ class ClipConfig(BaseModel):
     preset: str = "fast"
     audio_bitrate: str = "128k"
     pad_to_fit: bool = True  # letterbox/pillarbox instead of crop when enabled
+    default_hashtags: list[str] = Field(default_factory=lambda: ["#music", "#tiktok", "#shorts"])
 
 
 class PipelineConfig(BaseModel):

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline.clipper import ClipJob, cut_clips, probe
+from pipeline.clipper import ClipJob, cut_clips, generate_description, probe
 from pipeline.config import ClipConfig, DownloadConfig, PipelineConfig, load_config
 from pipeline.orchestrator import (
     CLIP_READY_FOR_UPLOAD,
@@ -366,6 +366,61 @@ def test_loopability_score_identical_segments(test_wav: Path) -> None:
     # Same segment for head and tail should score highly
     score = _loopability_score(samples, sample_rate, 0.0, 10.0, overlap_seconds=2.0)
     assert 0.0 <= score <= 1.0
+
+
+# ------------------------------------------------------------------ #
+# Phase 6 item 1: Auto-description generation tests
+# ------------------------------------------------------------------ #
+
+def test_generate_description_basic() -> None:
+    desc = generate_description("My Song Title", ["#music", "#tiktok", "#shorts"])
+    assert desc == "My Song Title #music #tiktok #shorts"
+
+
+def test_generate_description_empty_hashtags() -> None:
+    desc = generate_description("My Song Title", [])
+    assert desc == "My Song Title"
+
+
+def test_generate_description_trims_whitespace() -> None:
+    desc = generate_description("  My Song  ", ["#music"])
+    assert desc == "My Song #music"
+
+
+def test_cut_clips_includes_description(sample_video: Path, tmp_path: Path) -> None:
+    config = ClipConfig(default_hashtags=["#music", "#tiktok"])
+    jobs = cut_clips(
+        str(sample_video), [(0, 30)], config, tmp_path,
+        source_url="https://youtu.be/abc", title="My Song Title",
+    )
+    assert len(jobs) == 1
+    assert jobs[0].description == "My Song Title #music #tiktok"
+
+
+def test_pipeline_manifest_stores_description(
+    sample_video: Path, tmp_path: Path
+) -> None:
+    pipeline = Pipeline.__new__(Pipeline)
+    pipeline.config = PipelineConfig()
+    pipeline.work_dir = tmp_path
+    pipeline.download_dir = tmp_path / "downloads"
+    pipeline.download_dir.mkdir(parents=True, exist_ok=True)
+    pipeline._manifest_path = tmp_path / "manifest.json"
+    pipeline._manifest = {"videos": {}, "clips": []}
+
+    jobs = pipeline.clip(
+        str(sample_video),
+        [(0, 30)],
+        source_url="https://youtu.be/abc",
+        title="My Song Title",
+        mark_ready=True,
+    )
+    assert len(jobs) == 1
+    assert jobs[0].description == "My Song Title #music #tiktok #shorts"
+
+    clip = pipeline._find_clip(Path(sample_video).stem, 0.0, 30.0)
+    assert clip is not None
+    assert clip["description"] == "My Song Title #music #tiktok #shorts"
 
 
 # ------------------------------------------------------------------ #

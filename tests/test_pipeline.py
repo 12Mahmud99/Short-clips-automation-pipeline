@@ -14,6 +14,7 @@ from pipeline.config import (
     get_platform_config,
     load_config,
 )
+from pipeline.hashtag_generator import generate_hashtags
 from pipeline.orchestrator import (
     CLIP_READY_FOR_UPLOAD,
     CLIP_UPLOADED,
@@ -396,8 +397,30 @@ def test_generate_description_trims_whitespace() -> None:
     assert desc == "My Song #music"
 
 
+def test_generate_hashtags_returns_list(test_wav: Path) -> None:
+    # Create a dummy video file with audio for generate_hashtags
+    video_path = test_wav.parent / "test_hashtag_video.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i",
+            "testsrc=duration=60:size=1280x720:rate=30",
+            "-i", str(test_wav),
+            "-c:v", "libx264", "-c:a", "copy", "-shortest",
+            str(video_path),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    hashtags = generate_hashtags(str(video_path), platform="tiktok", num_hashtags=8)
+    assert len(hashtags) <= 8
+    assert all(h.startswith("#") for h in hashtags)
+    assert "#tiktok" in hashtags or "#fyp" in hashtags  # platform tags present
+
+
 def test_cut_clips_includes_description(sample_video: Path, tmp_path: Path) -> None:
-    clip_config = ClipConfig()
+    clip_config = ClipConfig(hashtags_mode="static")
     platform_config = get_platform_config("tiktok")
     platform_config.default_hashtags = ["#music", "#tiktok"]
     jobs = cut_clips(
@@ -418,6 +441,7 @@ def test_pipeline_manifest_stores_description(
 ) -> None:
     pipeline = Pipeline.__new__(Pipeline)
     pipeline.config = PipelineConfig()
+    pipeline.config.clip.hashtags_mode = "static"
     pipeline.work_dir = tmp_path
     pipeline.download_dir = tmp_path / "downloads"
     pipeline.download_dir.mkdir(parents=True, exist_ok=True)

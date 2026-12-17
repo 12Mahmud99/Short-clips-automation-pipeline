@@ -508,6 +508,12 @@ def default_cli() -> int:
         help="Target social platform (default: tiktok)",
     )
     parser.add_argument(
+        "--hashtags-mode",
+        choices=["static", "dynamic", "hybrid"],
+        default="hybrid",
+        help="Hashtag generation mode: static (platform defaults), dynamic (audio analysis), hybrid (both)",
+    )
+    parser.add_argument(
         "--open-upload",
         action="store_true",
         help="Open platform upload page in browser after processing",
@@ -552,6 +558,7 @@ def default_cli() -> int:
     pipeline = Pipeline(
         args.config, output_dir=args.output_dir, platform=args.platform
     )
+    pipeline.config.clip.hashtags_mode = args.hashtags_mode
     mark_ready = not args.no_ready
 
     run_kwargs = {

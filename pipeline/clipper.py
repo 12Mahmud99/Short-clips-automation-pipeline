@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .config import ClipConfig, PlatformConfig, get_platform_config
+from .hashtag_generator import generate_hashtags
 
 logger = logging.getLogger(__name__)
 
@@ -111,9 +112,34 @@ def generate_description(title: str, hashtags: list[str]) -> str:
 
 
 def _generate_clip_description(
-    title: str, platform_config: PlatformConfig
+    title: str,
+    clip_config: ClipConfig,
+    platform_config: PlatformConfig,
+    video_path: str = "",
 ) -> str:
-    return generate_description(title, platform_config.default_hashtags)
+    """Generate a TikTok caption from title and hashtags (static/dynamic/hybrid)."""
+    mode = clip_config.hashtags_mode
+    platform_hashtags = list(platform_config.default_hashtags)
+
+    if mode == "static":
+        hashtags = platform_hashtags
+    elif mode == "dynamic" and video_path:
+        hashtags = generate_hashtags(
+            video_path, platform=platform_config.name, num_hashtags=8
+        )
+    else:  # hybrid (default)
+        dynamic = (
+            generate_hashtags(
+                video_path, platform=platform_config.name, num_hashtags=6
+            )
+            if video_path
+            else []
+        )
+        hashtags = platform_hashtags + [
+            h for h in dynamic if h not in platform_hashtags
+        ]
+
+    return generate_description(title, hashtags[:10])
 
 
 def cut_clips(
@@ -208,7 +234,10 @@ def cut_clips(
                 output_path=output_path,
                 platform=platform,
                 description=_generate_clip_description(
-                    display_title, platform_config
+                    display_title,
+                    clip_config,
+                    platform_config,
+                    video_path=video_path,
                 ),
             )
         )

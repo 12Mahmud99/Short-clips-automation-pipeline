@@ -18,13 +18,14 @@
 - [x] `pipeline/__init__.py` — public exports
 
 ## Phase 3: Quality & verification
-- [x] `tests/test_pipeline.py` — 24 tests (probe, clipping dims/duration, short/long/inverted/out-of-range validation, config defaults, JSON config load, idempotency, status tracking, batch failure, autoclip, loopability, auto-descriptions, multi-platform)
+- [x] `tests/test_pipeline.py` — 25 tests (probe, clipping dims/duration, short/long/inverted/out-of-range validation, config defaults, JSON config load, idempotency, status tracking, batch failure, autoclip, loopability, auto-descriptions, multi-platform, dynamic hashtags)
 - [x] Smoke test on local 120s source → clips 1080×1920, H.264/AAC, exact durations, manifest written
 - [x] Smoke test with `--auto-ranges` → audio-based clip suggestions, TikTok upload page opened
 - [x] Smoke test with `--platform youtube_shorts` → different duration/hashtags/upload URL
+- [x] Smoke test with `--hashtags-mode dynamic` → audio-analyzed hashtags per clip
 - [x] `ruff check pipeline tests` — clean
 - [x] `mypy pipeline` — clean
-- [x] `pytest` — 24 passed
+- [x] `pytest` — 25 passed
 
 ## Phase 4: Resume/idempotency & batch (complete)
 - [x] `pipeline/orchestrator.py` — manifest status tracking: `downloaded` / `failed` for videos; `clipped` / `ready_for_upload` / `uploaded` for clips
@@ -47,10 +48,13 @@
 - [x] Platform stored in manifest for videos and clips
 - [x] `--open-upload` opens the correct platform's upload page
 
-## Phase 6b: Auto descriptions (complete)
-- [x] `pipeline/clipper.py` — `generate_description()` and `_generate_clip_description()` using platform hashtags
-- [x] `ClipConfig.default_hashtags` moved to `PlatformConfig.default_hashtags`
+## Phase 6b: Auto descriptions + dynamic hashtags (complete)
+- [x] `pipeline/clipper.py` — `generate_description()` and `_generate_clip_description()` using platform/audio hashtags
+- [x] `pipeline/hashtag_generator.py` — tempo/energy/brightness audio analysis → genre/mood hashtags
+- [x] `ClipConfig.hashtags_mode` — static (platform defaults), dynamic (audio analysis), hybrid (both)
+- [x] `--hashtags-mode` CLI flag (choices: static, dynamic, hybrid; default: hybrid)
 - [x] Descriptions stored in manifest and printed to CLI under `Caption:`
+- [x] Each clip gets unique hashtags based on its audio content
 
 ## Phase 7: Release hygiene (complete; push blocked on GitHub auth)
 - [x] `.gitignore` covers `.venv/`, `data/`, `__pycache__/`, `.env` (committed)

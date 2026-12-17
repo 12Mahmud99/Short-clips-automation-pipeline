@@ -39,7 +39,7 @@
 - [x] Loopability scoring — prefers clips where end audio matches start (good for TikTok auto-loop)
 
 ## Phase 6: Remaining / future work
-- [ ] Captions / burned-in text overlay (lyrics, song title, artist) — deferred
+- [x] Captions / burned-in text overlay — replaced with auto-description generation (title + hashtags in manifest, printed to CLI)
 - [x] TikTok upload / publishing step — implemented via `--open-upload` (manual post, zero ban risk)
 - [x] CLI flag for output directory override (`--output-dir`)
 - [x] Integration test with an actual YouTube URL (opt-in via `TIKTOK_INTEGRATION_TEST=1` + `TIKTOK_TEST_URL`)

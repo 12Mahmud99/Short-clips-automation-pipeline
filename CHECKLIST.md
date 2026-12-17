@@ -39,10 +39,10 @@
 - [x] Loopability scoring — prefers clips where end audio matches start (good for TikTok auto-loop)
 
 ## Phase 6: Remaining / future work
-- [ ] Captions / burned-in text overlay (lyrics, song title, artist)
-- [ ] TikTok upload / publishing step (documented: manual post via `--open-upload` to avoid ban risk; API is gated)
-- [ ] CLI flag for output directory override (`--output-dir`)
-- [ ] Integration test with an actual YouTube URL (network-dependent, opt-in)
+- [ ] Captions / burned-in text overlay (lyrics, song title, artist) — deferred
+- [x] TikTok upload / publishing step — implemented via `--open-upload` (manual post, zero ban risk)
+- [x] CLI flag for output directory override (`--output-dir`)
+- [x] Integration test with an actual YouTube URL (opt-in via `TIKTOK_INTEGRATION_TEST=1` + `TIKTOK_TEST_URL`)
 
 ## Phase 7: Release hygiene (complete; push blocked on GitHub auth)
 - [x] `.gitignore` covers `.venv/`, `data/`, `__pycache__/`, `.env` (committed)

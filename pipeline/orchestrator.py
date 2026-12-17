@@ -32,8 +32,13 @@ class PipelineResult:
 
 
 class Pipeline:
-    def __init__(self, config_path: str | None = None) -> None:
+    def __init__(
+        self, config_path: str | None = None, output_dir: str | None = None
+    ) -> None:
         self.config = load_config(config_path)
+        if output_dir:
+            self.config.download.output_dir = output_dir
+            self.config.work_dir = output_dir
         self.work_dir = Path(self.config.work_dir)
         self.download_dir = Path(self.config.download.output_dir)
         self.download_dir.mkdir(parents=True, exist_ok=True)
@@ -452,6 +457,10 @@ def default_cli() -> int:
         help="JSON config path",
     )
     parser.add_argument(
+        "--output-dir",
+        help="Override output directory for downloads and clips",
+    )
+    parser.add_argument(
         "--open-upload",
         action="store_true",
         help="Open TikTok upload page in browser after processing",
@@ -493,7 +502,7 @@ def default_cli() -> int:
         )
         return 1
 
-    pipeline = Pipeline(args.config)
+    pipeline = Pipeline(args.config, output_dir=args.output_dir)
     mark_ready = not args.no_ready
 
     run_kwargs = {

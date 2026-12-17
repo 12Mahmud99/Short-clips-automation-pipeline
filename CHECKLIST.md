@@ -17,22 +17,35 @@
 - [x] `pipeline/__init__.py` — public exports
 
 ## Phase 3: Quality & verification
-- [x] `tests/test_pipeline.py` — 8 tests (probe, clipping dims/duration, short/long/inverted/out-of-range validation, config defaults, JSON config load)
+- [x] `tests/test_pipeline.py` — 19 tests (probe, clipping dims/duration, short/long/inverted/out-of-range validation, config defaults, JSON config load, idempotency, status tracking, batch failure, autoclip, loopability)
 - [x] Smoke test on local 120s source → clips 1080×1920, H.264/AAC, exact durations, manifest written
+- [x] Smoke test with `--auto-ranges` → audio-based clip suggestions, TikTok upload page opened
 - [x] `ruff check pipeline tests` — clean
 - [x] `mypy pipeline` — clean
-- [x] `pytest` — 8 passed
+- [x] `pytest` — 19 passed
 
-## Phase 4: Remaining / future work
-- [ ] Auto clip detection (scene/silence-based range suggestion)
-- [ ] Captions / burned-in text overlay
-- [ ] TikTok upload / publishing step
-- [ ] Batch processing (multiple YouTube URLs from a playlist/file)
-- [ ] Resume / idempotency (skip already-downloaded videos)
-- [ ] CLI flag for output directory override
-- [ ] Integration test with an actual YouTube URL (network-dependent)
+## Phase 4: Resume/idempotency & batch (complete)
+- [x] `pipeline/orchestrator.py` — manifest status tracking: `downloaded` / `failed` for videos; `clipped` / `ready_for_upload` / `uploaded` for clips
+- [x] Idempotency — skips already-downloaded videos and already-clipped ranges on re-run
+- [x] `run_batch()` — processes multiple URLs, continues on individual failures, records failures in manifest
+- [x] `--urls-file` CLI flag — batch from a text file of URLs
+- [x] `--open-upload` CLI flag — opens `tiktok.com/upload` in browser for ready clips (manual post, zero ban risk)
+- [x] `mark_uploaded(path)` / `list_ready()` — track upload status per clip
 
-## Phase 5: Release hygiene (before committing)
+## Phase 5: Auto clip detection — audio-based (complete)
+- [x] `pipeline/autoclip.py` — WAV extraction, RMS energy analysis (100ms windows), peak detection, window generation centered on peaks, scoring (70% energy + 30% loopability), deduplication
+- [x] `--auto-ranges` CLI flag — auto-detects clip ranges from audio energy instead of manual `--ranges`
+- [x] `--auto-num` CLI flag — number of auto-suggestions (default: 3)
+- [x] Loopability scoring — prefers clips where end audio matches start (good for TikTok auto-loop)
+
+## Phase 6: Remaining / future work
+- [ ] Captions / burned-in text overlay (lyrics, song title, artist)
+- [ ] TikTok upload / publishing step (documented: manual post via `--open-upload` to avoid ban risk; API is gated)
+- [ ] CLI flag for output directory override (`--output-dir`)
+- [ ] Integration test with an actual YouTube URL (network-dependent, opt-in)
+- [ ] `.gitignore` covers `.venv/`, `data/`, `__pycache__/`, `.env`
+
+## Phase 7: Release hygiene (before committing)
 - [ ] `.gitignore` covers `.venv/`, `data/`, `__pycache__/`, `.env`
 - [ ] Review `git status` / `git diff` for intended files only
 - [ ] No secrets or API keys committed

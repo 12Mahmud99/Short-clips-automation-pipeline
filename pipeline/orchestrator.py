@@ -139,6 +139,7 @@ class Pipeline:
         duration: float,
         output_path: str,
         status: str = CLIP_CLIPPED,
+        description: str = "",
     ) -> None:
         # Remove any existing entry for this exact clip
         self._manifest["clips"] = [
@@ -160,6 +161,7 @@ class Pipeline:
                 "duration": duration,
                 "output_path": output_path,
                 "status": status,
+                "description": description,
             }
         )
 
@@ -328,6 +330,7 @@ class Pipeline:
                             end=existing["end"],
                             duration=existing["duration"],
                             output_path=existing["output_path"],
+                            description=existing.get("description", ""),
                         )
                     )
                     logger.info(
@@ -362,6 +365,7 @@ class Pipeline:
                 duration=job.duration,
                 output_path=job.output_path,
                 status=clip_status,
+                description=job.description,
             )
 
         self._save_manifest()
@@ -524,6 +528,8 @@ def default_cli() -> int:
             print(
                 f"Clip: {c.output_path} ({c.start}s-{c.end}s, {c.duration:.1f}s)"
             )
+            if c.description:
+                print(f"  Caption: {c.description}")
 
     ready = pipeline.list_ready()
     if ready:

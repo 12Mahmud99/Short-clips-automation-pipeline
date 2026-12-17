@@ -9,27 +9,29 @@
 - [x] `pyproject.toml` configured (pytest paths)
 
 ## Phase 2: Core pipeline implementation
-- [x] `pipeline/config.py` — Pydantic settings (clip 30s–110s, 1080×1920, CRF/preset/bitrate, JSON/env loading)
+- [x] `pipeline/config.py` — Pydantic settings (PlatformConfig presets, ClipConfig, DownloadConfig)
 - [x] `pipeline/downloader.py` — yt-dlp wrapper (invoked via `python -m yt_dlp`), local-file passthrough
-- [x] `pipeline/clipper.py` — ffmpeg clip extraction, vertical 9:16, duration validation (30s–110s), pad-to-fit / crop modes
+- [x] `pipeline/clipper.py` — ffmpeg clip extraction, platform-aware dimensions/duration, pad-to-fit / crop modes
+- [x] `pipeline/autoclip.py` — audio energy-based auto clip detection
 - [x] `pipeline/orchestrator.py` — `Pipeline.run(url, ranges)`, manifest writing (`data/manifest.json`)
 - [x] `pipeline/cli.py` + `pipeline/__main__.py` — entry point (`python -m pipeline <url> --ranges ...`)
 - [x] `pipeline/__init__.py` — public exports
 
 ## Phase 3: Quality & verification
-- [x] `tests/test_pipeline.py` — 19 tests (probe, clipping dims/duration, short/long/inverted/out-of-range validation, config defaults, JSON config load, idempotency, status tracking, batch failure, autoclip, loopability)
+- [x] `tests/test_pipeline.py` — 24 tests (probe, clipping dims/duration, short/long/inverted/out-of-range validation, config defaults, JSON config load, idempotency, status tracking, batch failure, autoclip, loopability, auto-descriptions, multi-platform)
 - [x] Smoke test on local 120s source → clips 1080×1920, H.264/AAC, exact durations, manifest written
 - [x] Smoke test with `--auto-ranges` → audio-based clip suggestions, TikTok upload page opened
+- [x] Smoke test with `--platform youtube_shorts` → different duration/hashtags/upload URL
 - [x] `ruff check pipeline tests` — clean
 - [x] `mypy pipeline` — clean
-- [x] `pytest` — 19 passed
+- [x] `pytest` — 24 passed
 
 ## Phase 4: Resume/idempotency & batch (complete)
 - [x] `pipeline/orchestrator.py` — manifest status tracking: `downloaded` / `failed` for videos; `clipped` / `ready_for_upload` / `uploaded` for clips
 - [x] Idempotency — skips already-downloaded videos and already-clipped ranges on re-run
 - [x] `run_batch()` — processes multiple URLs, continues on individual failures, records failures in manifest
 - [x] `--urls-file` CLI flag — batch from a text file of URLs
-- [x] `--open-upload` CLI flag — opens `tiktok.com/upload` in browser for ready clips (manual post, zero ban risk)
+- [x] `--open-upload` CLI flag — opens platform upload page in browser for ready clips (manual post, zero ban risk)
 - [x] `mark_uploaded(path)` / `list_ready()` — track upload status per clip
 
 ## Phase 5: Auto clip detection — audio-based (complete)
@@ -38,11 +40,17 @@
 - [x] `--auto-num` CLI flag — number of auto-suggestions (default: 3)
 - [x] Loopability scoring — prefers clips where end audio matches start (good for TikTok auto-loop)
 
-## Phase 6: Remaining / future work
-- [x] Captions / burned-in text overlay — replaced with auto-description generation (title + hashtags in manifest, printed to CLI)
-- [x] TikTok upload / publishing step — implemented via `--open-upload` (manual post, zero ban risk)
-- [x] CLI flag for output directory override (`--output-dir`)
-- [x] Integration test with an actual YouTube URL (opt-in via `TIKTOK_INTEGRATION_TEST=1` + `TIKTOK_TEST_URL`)
+## Phase 6: Multi-platform support (complete)
+- [x] `pipeline/config.py` — `PlatformConfig` with per-platform presets: tiktok (30s-110s, #music #tiktok #shorts, tiktok.com/upload), youtube_shorts (30s-60s, #shorts #youtube #music, youtube.com/upload), instagram_reels (30s-90s, #reels #instagram #music, instagram.com/reels)
+- [x] `--platform` CLI flag (choices: tiktok, youtube_shorts, instagram_reels; default: tiktok)
+- [x] Platform-aware clip dimensions, duration validation, descriptions, and upload URLs
+- [x] Platform stored in manifest for videos and clips
+- [x] `--open-upload` opens the correct platform's upload page
+
+## Phase 6b: Auto descriptions (complete)
+- [x] `pipeline/clipper.py` — `generate_description()` and `_generate_clip_description()` using platform hashtags
+- [x] `ClipConfig.default_hashtags` moved to `PlatformConfig.default_hashtags`
+- [x] Descriptions stored in manifest and printed to CLI under `Caption:`
 
 ## Phase 7: Release hygiene (complete; push blocked on GitHub auth)
 - [x] `.gitignore` covers `.venv/`, `data/`, `__pycache__/`, `.env` (committed)

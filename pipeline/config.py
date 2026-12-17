@@ -68,6 +68,7 @@ class ClipConfig(BaseModel):
     preset: str = "fast"
     audio_bitrate: str = "128k"
     pad_to_fit: bool = True  # letterbox/pillarbox instead of crop when enabled
+    hashtags_mode: str = "hybrid"  # static, dynamic, or hybrid
 
 
 class PipelineConfig(BaseModel):

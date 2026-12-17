@@ -9,6 +9,7 @@ import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
 
+from .autoclip import suggest_clips
 from .clipper import ClipJob, cut_clips
 from .config import load_config
 
@@ -163,9 +164,11 @@ class Pipeline:
     def run(
         self,
         source_url: str,
-        clip_ranges: list[tuple[float, float]],
+        clip_ranges: list[tuple[float, float]] | None = None,
         mark_ready: bool = True,
         open_upload: bool = False,
+        auto_ranges: bool = False,
+        auto_num: int = 3,
     ) -> PipelineResult:
         """Download a YouTube video and cut it into TikTok-ready clips."""
         if Path(source_url).exists():
@@ -204,6 +207,29 @@ class Pipeline:
                 self._save_manifest()
                 logger.info("Downloaded to %s", downloaded)
 
+        # Auto-detect ranges from audio energy if requested
+        if auto_ranges:
+            if clip_ranges is None:
+                clip_ranges = []
+            detected = suggest_clips(
+                downloaded,
+                min_duration=self.config.clip.min_duration,
+                max_duration=self.config.clip.max_duration,
+                num_suggestions=auto_num,
+            )
+            for s in detected:
+                clip_ranges.append((s.start, s.end))
+            logger.info(
+                "Auto-detected %d clip range(s): %s",
+                len(detected),
+                [(s.start, s.end) for s in detected],
+            )
+
+        if not clip_ranges:
+            raise ValueError(
+                "No clip ranges provided. Use --ranges or --auto-ranges."
+            )
+
         clip_status = CLIP_READY_FOR_UPLOAD if mark_ready else CLIP_CLIPPED
         clips = self.clip(
             downloaded,
@@ -224,9 +250,11 @@ class Pipeline:
     def run_batch(
         self,
         urls: list[str],
-        clip_ranges: list[tuple[float, float]],
+        clip_ranges: list[tuple[float, float]] | None = None,
         mark_ready: bool = True,
         open_upload: bool = False,
+        auto_ranges: bool = False,
+        auto_num: int = 3,
     ) -> list[PipelineResult]:
         """Process multiple URLs in sequence, continuing on individual failures."""
         results: list[PipelineResult] = []
@@ -237,6 +265,8 @@ class Pipeline:
                     clip_ranges,
                     mark_ready=mark_ready,
                     open_upload=False,
+                    auto_ranges=auto_ranges,
+                    auto_num=auto_num,
                 )
                 results.append(result)
             except Exception as exc:  # noqa: BLE001
@@ -405,7 +435,17 @@ def default_cli() -> int:
     parser.add_argument(
         "--ranges",
         help="Clip ranges as 'start:end,start:end' (seconds)",
-        required=True,
+    )
+    parser.add_argument(
+        "--auto-ranges",
+        action="store_true",
+        help="Auto-detect clip ranges from audio energy (drops/choruses)",
+    )
+    parser.add_argument(
+        "--auto-num",
+        type=int,
+        default=3,
+        help="Number of auto-detected clip suggestions (default: 3)",
     )
     parser.add_argument(
         "--config",
@@ -440,29 +480,34 @@ def default_cli() -> int:
         logger.error("No URLs provided. Use positional args or --urls-file")
         return 1
 
-    ranges: list[tuple[float, float]] = []
-    for item in args.ranges.split(","):
-        start, end = item.split(":")
-        ranges.append((float(start), float(end)))
+    ranges: list[tuple[float, float]] | None = None
+    if args.ranges:
+        ranges = []
+        for item in args.ranges.split(","):
+            start, end = item.split(":")
+            ranges.append((float(start), float(end)))
+
+    if not args.auto_ranges and ranges is None:
+        logger.error(
+            "No clip ranges provided. Use --ranges or --auto-ranges."
+        )
+        return 1
 
     pipeline = Pipeline(args.config)
     mark_ready = not args.no_ready
 
+    run_kwargs = {
+        "mark_ready": mark_ready,
+        "open_upload": args.open_upload,
+        "auto_ranges": args.auto_ranges,
+        "auto_num": args.auto_num,
+    }
+
     if len(urls) == 1:
-        result = pipeline.run(
-            urls[0],
-            ranges,
-            mark_ready=mark_ready,
-            open_upload=args.open_upload,
-        )
+        result = pipeline.run(urls[0], ranges, **run_kwargs)
         results = [result]
     else:
-        results = pipeline.run_batch(
-            urls,
-            ranges,
-            mark_ready=mark_ready,
-            open_upload=args.open_upload,
-        )
+        results = pipeline.run_batch(urls, ranges, **run_kwargs)
 
     for result in results:
         print(f"Downloaded: {result.downloaded}")

@@ -43,9 +43,9 @@
 - [ ] TikTok upload / publishing step (documented: manual post via `--open-upload` to avoid ban risk; API is gated)
 - [ ] CLI flag for output directory override (`--output-dir`)
 - [ ] Integration test with an actual YouTube URL (network-dependent, opt-in)
-- [ ] `.gitignore` covers `.venv/`, `data/`, `__pycache__/`, `.env`
 
-## Phase 7: Release hygiene (before committing)
-- [ ] `.gitignore` covers `.venv/`, `data/`, `__pycache__/`, `.env`
-- [ ] Review `git status` / `git diff` for intended files only
-- [ ] No secrets or API keys committed
+## Phase 7: Release hygiene (complete; push blocked on GitHub auth)
+- [x] `.gitignore` covers `.venv/`, `data/`, `__pycache__/`, `.env` (committed)
+- [x] Review `git status` / `git diff` — only `.gitignore` untracked besides `.kilo/` (tool config, excluded)
+- [x] No secrets or API keys committed
+- [ ] `git push -u origin main` — blocked on GitHub authentication (PAT or SSH needed)

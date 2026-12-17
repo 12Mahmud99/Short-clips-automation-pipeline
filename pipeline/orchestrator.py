@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .autoclip import suggest_clips
 from .clipper import ClipJob, cut_clips
-from .config import load_config
+from .config import ClipConfig, PlatformConfig, get_platform_config, load_config
 
 logger = logging.getLogger(__name__)
 
@@ -33,12 +33,17 @@ class PipelineResult:
 
 class Pipeline:
     def __init__(
-        self, config_path: str | None = None, output_dir: str | None = None
+        self,
+        config_path: str | None = None,
+        output_dir: str | None = None,
+        platform: str = "tiktok",
     ) -> None:
         self.config = load_config(config_path)
         if output_dir:
             self.config.download.output_dir = output_dir
             self.config.work_dir = output_dir
+        self.config.clip.platform = platform
+        self.platform_config = get_platform_config(platform)
         self.work_dir = Path(self.config.work_dir)
         self.download_dir = Path(self.config.download.output_dir)
         self.download_dir.mkdir(parents=True, exist_ok=True)
@@ -121,12 +126,14 @@ class Pipeline:
         local_path: str,
         status: str = VIDEO_DOWNLOADED,
         title: str = "",
+        platform: str = "tiktok",
     ) -> None:
         self._manifest.setdefault("videos", {})[video_id] = {
             "source_url": source_url,
             "local_path": local_path,
             "status": status,
             "title": title,
+            "platform": platform,
         }
 
     def _record_clip(
@@ -140,6 +147,7 @@ class Pipeline:
         output_path: str,
         status: str = CLIP_CLIPPED,
         description: str = "",
+        platform: str = "tiktok",
     ) -> None:
         # Remove any existing entry for this exact clip
         self._manifest["clips"] = [
@@ -162,6 +170,7 @@ class Pipeline:
                 "output_path": output_path,
                 "status": status,
                 "description": description,
+                "platform": platform,
             }
         )
 
@@ -177,7 +186,11 @@ class Pipeline:
         auto_ranges: bool = False,
         auto_num: int = 3,
     ) -> PipelineResult:
-        """Download a YouTube video and cut it into TikTok-ready clips."""
+        """Download a YouTube video and cut it into platform-ready clips."""
+        platform_config = getattr(
+            self, "platform_config", get_platform_config("tiktok")
+        )
+        platform = platform_config.name
         if Path(source_url).exists():
             video_id = self._video_id_from_path(source_url)
             local_path = str(Path(source_url).resolve())
@@ -188,6 +201,7 @@ class Pipeline:
                 local_path=local_path,
                 status=VIDEO_DOWNLOADED,
                 title=Path(source_url).stem,
+                platform=platform,
             )
             self._save_manifest()
             logger.info("Using local file: %s", downloaded)
@@ -210,6 +224,7 @@ class Pipeline:
                     local_path=downloaded,
                     status=VIDEO_DOWNLOADED,
                     title=title,
+                    platform=platform,
                 )
                 self._save_manifest()
                 logger.info("Downloaded to %s", downloaded)
@@ -220,8 +235,8 @@ class Pipeline:
                 clip_ranges = []
             detected = suggest_clips(
                 downloaded,
-                min_duration=self.config.clip.min_duration,
-                max_duration=self.config.clip.max_duration,
+                min_duration=self.platform_config.min_duration,
+                max_duration=self.platform_config.max_duration,
                 num_suggestions=auto_num,
             )
             for s in detected:
@@ -241,6 +256,8 @@ class Pipeline:
         clips = self.clip(
             downloaded,
             clip_ranges,
+            clip_config=self.config.clip,
+            platform_config=platform_config,
             source_url=source_url,
             title=self._manifest.get("videos", {})
             .get(video_id, {})
@@ -284,6 +301,9 @@ class Pipeline:
                     source_url=url,
                     local_path="",
                     status=VIDEO_FAILED,
+                    platform=getattr(
+                        self, "platform_config", get_platform_config("tiktok")
+                    ).name,
                 )
                 self._save_manifest()
 
@@ -301,13 +321,22 @@ class Pipeline:
         self,
         video_path: str,
         clip_ranges: list[tuple[float, float]],
+        clip_config: ClipConfig | None = None,
+        platform_config: PlatformConfig | None = None,
         source_url: str = "",
         title: str = "",
         mark_ready: bool = True,
         clip_status: str | None = None,
     ) -> list[ClipJob]:
         """Cut `video_path` into clips, skipping any already in the manifest."""
+        if clip_config is None:
+            clip_config = self.config.clip
+        if platform_config is None:
+            platform_config = getattr(
+                self, "platform_config", get_platform_config("tiktok")
+            )
         video_id = self._video_id_from_path(video_path)
+        platform = platform_config.name
         if not title:
             title = Path(video_path).stem
         if clip_status is None:
@@ -330,6 +359,7 @@ class Pipeline:
                             end=existing["end"],
                             duration=existing["duration"],
                             output_path=existing["output_path"],
+                            platform=existing.get("platform", platform),
                             description=existing.get("description", ""),
                         )
                     )
@@ -349,8 +379,9 @@ class Pipeline:
         new_jobs = cut_clips(
             video_path,
             new_ranges,
-            self.config.clip,
+            clip_config,
             self.work_dir,
+            platform_config,
             source_url=source_url,
             title=title,
         )
@@ -366,6 +397,7 @@ class Pipeline:
                 output_path=job.output_path,
                 status=clip_status,
                 description=job.description,
+                platform=platform,
             )
 
         self._save_manifest()
@@ -392,7 +424,7 @@ class Pipeline:
         return Path(local_path).stem
 
     def _open_upload_for_ready_clips(self) -> None:
-        """Open TikTok upload page if any clips are ready_for_upload."""
+        """Open upload page for ready clips based on platform."""
         ready = [
             c
             for c in self._manifest.get("clips", [])
@@ -402,11 +434,16 @@ class Pipeline:
         if not ready:
             logger.info("No ready_for_upload clips to open")
             return
+        platform_config = getattr(
+            self, "platform_config", get_platform_config("tiktok")
+        )
+        upload_url = platform_config.upload_url
         logger.info(
-            "Opening TikTok upload page (%d clip(s) ready)",
+            "Opening %s upload page (%d clip(s) ready)",
+            platform_config.name,
             len(ready),
         )
-        webbrowser.open("https://www.tiktok.com/upload")
+        webbrowser.open(upload_url)
 
     def mark_uploaded(self, output_path: str) -> None:
         """Mark a clip as uploaded in the manifest."""
@@ -465,9 +502,15 @@ def default_cli() -> int:
         help="Override output directory for downloads and clips",
     )
     parser.add_argument(
+        "--platform",
+        choices=["tiktok", "youtube_shorts", "instagram_reels"],
+        default="tiktok",
+        help="Target social platform (default: tiktok)",
+    )
+    parser.add_argument(
         "--open-upload",
         action="store_true",
-        help="Open TikTok upload page in browser after processing",
+        help="Open platform upload page in browser after processing",
     )
     parser.add_argument(
         "--no-ready",
@@ -506,7 +549,9 @@ def default_cli() -> int:
         )
         return 1
 
-    pipeline = Pipeline(args.config, output_dir=args.output_dir)
+    pipeline = Pipeline(
+        args.config, output_dir=args.output_dir, platform=args.platform
+    )
     mark_ready = not args.no_ready
 
     run_kwargs = {
@@ -522,6 +567,11 @@ def default_cli() -> int:
     else:
         results = pipeline.run_batch(urls, ranges, **run_kwargs)
 
+    pipeline_platform = getattr(
+        pipeline, "platform_config", get_platform_config("tiktok")
+    )
+    print(f"Platform: {pipeline_platform.name}")
+    print(f"Output dir: {pipeline.download_dir}")
     for result in results:
         print(f"Downloaded: {result.downloaded}")
         for c in result.clips:

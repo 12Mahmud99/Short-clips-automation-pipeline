@@ -28,6 +28,7 @@ class ClipJob:
     end: float
     duration: float
     output_path: str
+    description: str = ""
 
 
 def probe(video_path: str) -> VideoInfo:
@@ -91,6 +92,19 @@ def _scale_filter(info: VideoInfo, config: ClipConfig) -> str:
         f"scale={config.width}:{config.height}:force_original_aspect_ratio=increase,"
         f"crop={config.width}:{config.height}"
     )
+
+
+def generate_description(title: str, hashtags: list[str]) -> str:
+    """Generate a TikTok caption from the video title and hashtags."""
+    title = title.strip()
+    tags = " ".join(hashtags)
+    return f"{title} {tags}".strip()
+
+
+def _generate_clip_description(
+    title: str, config: ClipConfig
+) -> str:
+    return generate_description(title, config.default_hashtags)
 
 
 def cut_clips(
@@ -179,6 +193,7 @@ def cut_clips(
                 end=end,
                 duration=duration,
                 output_path=output_path,
+                description=_generate_clip_description(display_title, config),
             )
         )
 

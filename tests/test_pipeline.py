@@ -7,7 +7,13 @@ from pathlib import Path
 import pytest
 
 from pipeline.clipper import ClipJob, cut_clips, generate_description, probe
-from pipeline.config import ClipConfig, DownloadConfig, PipelineConfig, load_config
+from pipeline.config import (
+    ClipConfig,
+    DownloadConfig,
+    PipelineConfig,
+    get_platform_config,
+    load_config,
+)
 from pipeline.orchestrator import (
     CLIP_READY_FOR_UPLOAD,
     CLIP_UPLOADED,
@@ -75,17 +81,20 @@ def test_cut_clips_rejects_out_of_range(sample_video: Path, tmp_path: Path) -> N
 
 def test_config_defaults() -> None:
     config = PipelineConfig()
-    assert config.clip.min_duration == 30.0
-    assert config.clip.max_duration == 110.0
-    assert config.clip.width == 1080
-    assert config.clip.height == 1920
+    assert config.clip.platform == "tiktok"
+    assert config.clip.crf == 23
+    assert config.clip.preset == "fast"
+    platform = get_platform_config("tiktok")
+    assert platform.min_duration == 30.0
+    assert platform.max_duration == 110.0
+    assert platform.width == 1080
+    assert platform.height == 1920
 
 
 def test_load_config_from_json(tmp_path: Path) -> None:
     cfg_path = tmp_path / "cfg.json"
-    cfg_path.write_text(json.dumps({"clip": {"min_duration": 45, "crf": 20}}))
+    cfg_path.write_text(json.dumps({"clip": {"crf": 20}}))
     config = load_config(str(cfg_path))
-    assert config.clip.min_duration == 45.0
     assert config.clip.crf == 20
     assert config.download.format  # defaults preserved
 
@@ -388,10 +397,17 @@ def test_generate_description_trims_whitespace() -> None:
 
 
 def test_cut_clips_includes_description(sample_video: Path, tmp_path: Path) -> None:
-    config = ClipConfig(default_hashtags=["#music", "#tiktok"])
+    clip_config = ClipConfig()
+    platform_config = get_platform_config("tiktok")
+    platform_config.default_hashtags = ["#music", "#tiktok"]
     jobs = cut_clips(
-        str(sample_video), [(0, 30)], config, tmp_path,
-        source_url="https://youtu.be/abc", title="My Song Title",
+        str(sample_video),
+        [(0, 30)],
+        clip_config,
+        tmp_path,
+        platform_config,
+        source_url="https://youtu.be/abc",
+        title="My Song Title",
     )
     assert len(jobs) == 1
     assert jobs[0].description == "My Song Title #music #tiktok"

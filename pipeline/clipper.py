@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
-from .config import ClipConfig
+from .config import ClipConfig, PlatformConfig, get_platform_config
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,7 @@ class ClipJob:
     end: float
     duration: float
     output_path: str
+    platform: str = "tiktok"
     description: str = ""
 
 
@@ -60,37 +61,45 @@ def probe(video_path: str) -> VideoInfo:
     return VideoInfo(duration=duration, width=width, height=height)
 
 
-def _validate_range(start: float, end: float, config: ClipConfig) -> None:
+def _validate_range(
+    start: float, end: float, platform_config: PlatformConfig
+) -> None:
     if start < 0:
         raise ValueError(f"start must be >= 0, got {start}")
     if end <= start:
         raise ValueError(f"end ({end}) must be > start ({start})")
     duration = end - start
-    if duration < config.min_duration:
+    if duration < platform_config.min_duration:
         raise ValueError(
-            f"clip duration {duration:.1f}s is below minimum {config.min_duration}s"
+            f"clip duration {duration:.1f}s is below minimum "
+            f"{platform_config.min_duration}s for {platform_config.name}"
         )
-    if duration > config.max_duration:
+    if duration > platform_config.max_duration:
         raise ValueError(
-            f"clip duration {duration:.1f}s exceeds maximum {config.max_duration}s"
+            f"clip duration {duration:.1f}s exceeds maximum "
+            f"{platform_config.max_duration}s for {platform_config.name}"
         )
 
 
-def _scale_filter(info: VideoInfo, config: ClipConfig) -> str:
-    """Build ffmpeg -vf filter to fit video into config.width x config.height."""
-    if config.pad_to_fit:
+def _scale_filter(info: VideoInfo, platform_config: PlatformConfig) -> str:
+    """Build ffmpeg -vf filter to fit video into platform dimensions."""
+    if platform_config.pad_to_fit:
         # Scale down to fit inside the frame, pad with blurred background.
         return (
             f"split=2[bg][fg];"
-            f"[bg]scale={config.width}:{config.height}:force_original_aspect_ratio=increase,"
-            f"crop={config.width}:{config.height},gblur=sigma=20[bg];"
-            f"[fg]scale={config.width}:{config.height}:force_original_aspect_ratio=decrease[fg];"
+            f"[bg]scale={platform_config.width}:{platform_config.height}:"
+            f"force_original_aspect_ratio=increase,"
+            f"crop={platform_config.width}:{platform_config.height},"
+            f"gblur=sigma=20[bg];"
+            f"[fg]scale={platform_config.width}:{platform_config.height}:"
+            f"force_original_aspect_ratio=decrease[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2"
         )
     # Crop to fill: scale up to cover, then center-crop to exact size.
     return (
-        f"scale={config.width}:{config.height}:force_original_aspect_ratio=increase,"
-        f"crop={config.width}:{config.height}"
+        f"scale={platform_config.width}:{platform_config.height}:"
+        f"force_original_aspect_ratio=increase,"
+        f"crop={platform_config.width}:{platform_config.height}"
     )
 
 
@@ -102,20 +111,23 @@ def generate_description(title: str, hashtags: list[str]) -> str:
 
 
 def _generate_clip_description(
-    title: str, config: ClipConfig
+    title: str, platform_config: PlatformConfig
 ) -> str:
-    return generate_description(title, config.default_hashtags)
+    return generate_description(title, platform_config.default_hashtags)
 
 
 def cut_clips(
     video_path: str,
     clip_ranges: list[tuple[float, float]],
-    config: ClipConfig,
+    clip_config: ClipConfig,
     work_dir: Path,
+    platform_config: PlatformConfig | None = None,
     source_url: str = "",
     title: str = "",
 ) -> list[ClipJob]:
-    """Cut `video_path` into vertical TikTok clips for each (start, end) range."""
+    """Cut `video_path` into vertical clips for each (start, end) range."""
+    if platform_config is None:
+        platform_config = get_platform_config("tiktok")
     info = probe(video_path)
     work_dir = Path(work_dir)
     clips_dir = work_dir / "clips"
@@ -124,12 +136,13 @@ def cut_clips(
     source = Path(video_path)
     video_id = source.stem
     display_title = title or source.stem
+    platform = platform_config.name
 
-    vf = _scale_filter(info, config)
+    vf = _scale_filter(info, platform_config)
     jobs: list[ClipJob] = []
 
     for index, (start, end) in enumerate(clip_ranges, start=1):
-        _validate_range(start, end, config)
+        _validate_range(start, end, platform_config)
         if end > info.duration:
             raise ValueError(
                 f"clip end {end}s exceeds video duration {info.duration:.1f}s"
@@ -159,15 +172,15 @@ def cut_clips(
             "-c:v",
             "libx264",
             "-crf",
-            str(config.crf),
+            str(clip_config.crf),
             "-preset",
-            config.preset,
+            clip_config.preset,
             "-pix_fmt",
             "yuv420p",
             "-c:a",
             "aac",
             "-b:a",
-            config.audio_bitrate,
+            clip_config.audio_bitrate,
             "-movflags",
             "+faststart",
             output_path,
@@ -193,7 +206,10 @@ def cut_clips(
                 end=end,
                 duration=duration,
                 output_path=output_path,
-                description=_generate_clip_description(display_title, config),
+                platform=platform,
+                description=_generate_clip_description(
+                    display_title, platform_config
+                ),
             )
         )
 

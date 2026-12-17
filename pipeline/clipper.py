@@ -98,6 +98,8 @@ def cut_clips(
     clip_ranges: list[tuple[float, float]],
     config: ClipConfig,
     work_dir: Path,
+    source_url: str = "",
+    title: str = "",
 ) -> list[ClipJob]:
     """Cut `video_path` into vertical TikTok clips for each (start, end) range."""
     info = probe(video_path)
@@ -107,7 +109,7 @@ def cut_clips(
 
     source = Path(video_path)
     video_id = source.stem
-    title = source.stem
+    display_title = title or source.stem
 
     vf = _scale_filter(info, config)
     jobs: list[ClipJob] = []
@@ -170,9 +172,9 @@ def cut_clips(
 
         jobs.append(
             ClipJob(
-                source_url="",
+                source_url=source_url,
                 video_id=video_id,
-                title=title,
+                title=display_title,
                 start=start,
                 end=end,
                 duration=duration,

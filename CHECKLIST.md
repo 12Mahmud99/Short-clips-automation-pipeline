@@ -56,6 +56,12 @@
 - [x] Descriptions stored in manifest and printed to CLI under `Caption:`
 - [x] Each clip gets unique hashtags based on its audio content
 
+## Phase 8: Source cleanup (complete)
+- [x] `pipeline/config.py` — `DownloadConfig.delete_source` (default `False`)
+- [x] `pipeline/orchestrator.py` — `--delete-source` CLI flag; deletes downloaded source only after new clips are created; never deletes user-provided local inputs; skips deletion when all clips already existed (idempotent)
+- [x] `tests/test_pipeline.py` — source deleted when enabled; local input preserved; manifests isolated per test
+- [x] `ruff`, `mypy`, full suite `27 passed, 1 skipped`
+
 ## Phase 7: Release hygiene (complete; push blocked on GitHub auth)
 - [x] `.gitignore` covers `.venv/`, `data/`, `__pycache__/`, `.env` (committed)
 - [x] Review `git status` / `git diff` — only `.gitignore` untracked besides `.kilo/` (tool config, excluded)

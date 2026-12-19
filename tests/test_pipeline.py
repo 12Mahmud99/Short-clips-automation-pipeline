@@ -513,3 +513,51 @@ def test_integration_with_real_youtube_url(tmp_path: Path) -> None:
     assert len(manifest["clips"]) == 1
     assert manifest["clips"][0]["status"] == CLIP_READY_FOR_UPLOAD
 
+
+def test_run_deletes_source_when_enabled(
+    sample_video: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A downloaded source is removed after clips are created."""
+    data_dir = tmp_path / "data"
+    pipeline = Pipeline(
+        output_dir=str(data_dir), manifest_path=str(data_dir / "manifest.json")
+    )
+    pipeline.config.clip.hashtags_mode = "static"
+
+    downloaded = data_dir / "downloads" / "abc123.mp4"
+
+    def fake_download(url: str) -> str:
+        downloaded.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(sample_video), "-c", "copy", str(downloaded),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        return str(downloaded)
+
+    monkeypatch.setattr(pipeline, "download", fake_download)
+
+    result = pipeline.run(
+        "https://youtu.be/testvideo", [(0, 30)], delete_source=True
+    )
+
+    assert not downloaded.exists(), "source should be deleted after clipping"
+    assert len(result.clips) == 1
+    assert Path(result.clips[0].output_path).exists()
+
+
+def test_run_keeps_local_input(sample_video: Path, tmp_path: Path) -> None:
+    """User-provided local files are never auto-deleted."""
+    pipeline = Pipeline(output_dir=str(tmp_path / "data"))
+    pipeline.config.clip.hashtags_mode = "static"
+
+    result = pipeline.run(
+        str(sample_video), [(0, 30)], delete_source=True
+    )
+
+    assert sample_video.exists(), "local input must not be deleted"
+    assert len(result.clips) == 1
+

@@ -37,11 +37,14 @@ class Pipeline:
         config_path: str | None = None,
         output_dir: str | None = None,
         platform: str = "tiktok",
+        manifest_path: str | None = None,
     ) -> None:
         self.config = load_config(config_path)
         if output_dir:
             self.config.download.output_dir = output_dir
             self.config.work_dir = output_dir
+        if manifest_path:
+            self.config.manifest_path = manifest_path
         self.config.clip.platform = platform
         self.platform_config = get_platform_config(platform)
         self.work_dir = Path(self.config.work_dir)
@@ -185,13 +188,20 @@ class Pipeline:
         open_upload: bool = False,
         auto_ranges: bool = False,
         auto_num: int = 3,
+        delete_source: bool | None = None,
     ) -> PipelineResult:
         """Download a YouTube video and cut it into platform-ready clips."""
         platform_config = getattr(
             self, "platform_config", get_platform_config("tiktok")
         )
         platform = platform_config.name
-        if Path(source_url).exists():
+        delete_source = (
+            self.config.download.delete_source
+            if delete_source is None
+            else delete_source
+        )
+        local_input = Path(source_url).exists()
+        if local_input:
             video_id = self._video_id_from_path(source_url)
             local_path = str(Path(source_url).resolve())
             downloaded = local_path
@@ -252,6 +262,11 @@ class Pipeline:
                 "No clip ranges provided. Use --ranges or --auto-ranges."
             )
 
+        existing_clip_count = sum(
+            1
+            for c in self._manifest.get("clips", [])
+            if c.get("video_id") == video_id
+        )
         clip_status = CLIP_READY_FOR_UPLOAD if mark_ready else CLIP_CLIPPED
         clips = self.clip(
             downloaded,
@@ -265,11 +280,32 @@ class Pipeline:
             mark_ready=mark_ready,
             clip_status=clip_status,
         )
+        new_clip_count = sum(
+            1
+            for c in self._manifest.get("clips", [])
+            if c.get("video_id") == video_id
+        )
+
+        if (
+            delete_source
+            and not local_input
+            and new_clip_count > existing_clip_count
+        ):
+            self._delete_source(downloaded)
 
         if open_upload:
             self._open_upload_for_ready_clips()
 
         return PipelineResult(downloaded=downloaded, clips=clips)
+
+    def _delete_source(self, path: str) -> None:
+        """Delete a downloaded source file, keeping only generated clips."""
+        source = Path(path)
+        if not source.exists():
+            logger.info("Source already absent: %s", source)
+            return
+        source.unlink()
+        logger.info("Deleted source video, keeping clips only: %s", source)
 
     def run_batch(
         self,
@@ -279,6 +315,7 @@ class Pipeline:
         open_upload: bool = False,
         auto_ranges: bool = False,
         auto_num: int = 3,
+        delete_source: bool | None = None,
     ) -> list[PipelineResult]:
         """Process multiple URLs in sequence, continuing on individual failures."""
         results: list[PipelineResult] = []
@@ -291,6 +328,7 @@ class Pipeline:
                     open_upload=False,
                     auto_ranges=auto_ranges,
                     auto_num=auto_num,
+                    delete_source=delete_source,
                 )
                 results.append(result)
             except Exception as exc:  # noqa: BLE001
@@ -523,6 +561,12 @@ def default_cli() -> int:
         action="store_true",
         help="Mark clips as 'clipped' instead of 'ready_for_upload'",
     )
+    parser.add_argument(
+        "--delete-source",
+        action="store_true",
+        default=None,
+        help="Delete the downloaded source video after clipping (keeps only clips)",
+    )
     args = parser.parse_args()
 
     # Collect URLs from positional args and optional file
@@ -566,6 +610,7 @@ def default_cli() -> int:
         "open_upload": args.open_upload,
         "auto_ranges": args.auto_ranges,
         "auto_num": args.auto_num,
+        "delete_source": args.delete_source,
     }
 
     if len(urls) == 1:

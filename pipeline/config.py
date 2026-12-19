@@ -6,6 +6,7 @@ class DownloadConfig(BaseModel):
     format: str = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
     write_info_json: bool = True
     write_thumbnail: bool = False
+    delete_source: bool = False  # delete source video after clips are cut
 
 
 class PlatformConfig(BaseModel):
